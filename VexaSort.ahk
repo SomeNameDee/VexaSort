@@ -22,8 +22,9 @@ test := Gui()
 
 vex := VexGui("VexaSort")
 
-;@Debug-Breakpoint
-ExitApp
+loop 6 {
+    OutputDebug "`n" (((val := A_Index-1)>4)? " " : val) " = " vex.Target[(val>4)? unset : val]
+}
 
 ; vex.AddButton()
 
@@ -34,6 +35,8 @@ class VexGui extends Gui {
         super.__Init()
 
         ; CLASS
+        VexGui._intMax := 9223372036854775807
+
         img := Map(), img.Default := false
 
         for str in ["ani","bmp","cur","emf","exif","gif","ico","jpg","png","tif","wmf"]
@@ -47,9 +50,9 @@ class VexGui extends Gui {
         SplitPath A_ScriptName,,,,&noext
         SplitPath Trim(FileRead(noext ".cfg")," `t`r`n"), &src2, &src1
 
-        this.Source := [src1 "\", src2]
+        this.Source := [src1, src2]
 
-
+        this._Picture := ""
     }
 
     __New(title?, options?){
@@ -64,7 +67,76 @@ class VexGui extends Gui {
 
         this.AddListBox("Section ReadOnly HScroll" 2*dim[1] " r4 w" dim[1])
 
+        loop files src[1] "\*", "R" {
+            if VexGui._ImageTypes[A_LoopFileExt] {
+                this._GuiPicture := this.AddPicture("Hidden w-1 h" dim[2], A_LoopFilePath)
+                break
+        }}
+        dirs := []
+
+        loop files src[1] "\*", "D" {
+            if (A_LoopFileName != src[2])
+                dirs.Push(A_LoopFilePath)
+        }
+        StrReplace(src[1], "\",,, &base)
+
+        lev := base + !!dirs.Length
+
+        for path in dirs {
+            loop files path "\*", "DR" {
+                StrReplace A_LoopFilePath, "\",,, &cnt
+                lev := Max(cnt, lev)
+        }}
+        lev -= base
+
+        var := (this.Text := []), var.Length := lev, var.Default := ""
+
+        loop (lev) {
+            (cur := this.AddDDL("Sort w" dim[1] ((A_Index=1)? "" : " Hidden"))
+                ).OnEvent("Focus", this._FocusDDL.Bind(this, A_Index-1))
+
+            cur.Add(["a","b"])
+
+            if A_Index = 1
+                first := cur
+            else {
+                prev.OnEvent("Change", this._ChangeDDL.Bind(this, A_Index-1, cur))
+
+                if A_Index = lev
+                    cur.OnEvent("Change", this._ChangeDDL.Bind(this, A_Index, 0))
+            }
+
+            prev := cur
+        }
+
         this.Show()
+    }
+
+    Picture {
+        get => this._Picture
+        set {
+            this._Picture := value
+            if value
+                this._GuiPicture.Value := value
+            
+            this._GuiPicture.Visible := !!value
+    }}
+
+    Target[lev := VexGui._intMax] {
+        get {
+            out := this.Source[1]
+
+            loop Min(lev, this.Text.Length) {
+                if !(str := this.Text[A_Index])
+                    return ""
+
+                out .= "\" str
+            }
+            return out
+        }
+        set {
+
+        }
     }
 
     _LoadFile(*){
@@ -72,6 +144,52 @@ class VexGui extends Gui {
     }
 
     _OpenSource(*){
+
+    }
+
+    _FocusDDL(ind,ddl,*){
+        arr := []
+        val := 0
+
+        loop files this.Target[ind] "\*", "D" {
+            arr.Push(A_LoopFileName)
+
+            if A_LoopFileName = ddl.Text
+                val := A_Index
+        }
+
+        if arr = ControlGetItems(ddl)
+            return
+
+        ddl.Delete()
+        ddl.Add(arr)
+        ; ddl.Choose(val)
+
+        ControlHideDropDown ddl
+        ControlShowDropDown ddl
+
+        ddl.Choose(val)
+
+        OutputDebug ""
+    }
+
+    _ChangeDDL(ind,next,ddl,*){
+        this.Text[ind] := (str := ddl.Text)
+
+        if !next
+            return
+
+        next.Visible := !!str
+
+        if next.Value
+            ControlChooseIndex 0, next
+    }
+
+    _UpdateDDL0(*){
+        a := this
+    }
+
+    _UpdateDDL(ddl,*){
 
     }
 }
